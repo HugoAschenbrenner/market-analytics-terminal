@@ -39,7 +39,9 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         expect(report).to_have_count(0)
         send("recovered.csv", csv)
         expect(report).to_be_visible()
-        page.get_by_test_id("stFileUploader").get_by_role("button", name="Remove file").click()
+        uploader = page.get_by_test_id("stFileUploader")
+        print("Uploader controls:", uploader.get_by_role("button").all_text_contents(), flush=True)
+        uploader.get_by_role("button").last.click()
         sample = "Synthetic sample" if lang=="en" else "Exemple synthétique"
         expect(page.get_by_test_id("stAlert").filter(has_text=sample)).to_be_visible()
         send("reset.csv", csv)
