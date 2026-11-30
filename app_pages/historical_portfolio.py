@@ -11,9 +11,7 @@ STATE = "historical_portfolio_inputs"
 
 def clear_dataset_inputs():
     st.session_state[STATE].clear()
-    for key in list(st.session_state):
-        if key == "hp_mode" or key.startswith("hp_input_"):
-            del st.session_state[key]
+    st.session_state["hp_dataset_revision"] = st.session_state.get("hp_dataset_revision", 0) + 1
 
 
 def capture_upload():
@@ -48,14 +46,17 @@ def render(state):
     for warning in frequency.warnings:
         st.warning(warning)
 
+    revision = st.session_state.get("hp_dataset_revision", 0)
+    suffix = f":{revision}" if revision else ""
+
     def number(key, label, minimum, maximum, default, step):
         saved[key] = st.number_input(label, minimum, maximum, min(saved.get(key, default), maximum),
-                                     step, key="hp_input_" + key)
+                                     step, key="hp_input_" + key + suffix)
         return saved[key]
 
     modes = ["Auto-detect", "Daily", "Weekly", "Monthly", "Quarterly", "Annual", "Custom"]
     mode = st.selectbox(tr("Annualization", "Annualisation"), modes, index=modes.index(saved.get("mode", modes[0])),
-                        key="hp_mode")
+                        key="hp_mode" + suffix)
     saved["mode"] = mode
     custom = number("custom", tr("Periods per year", "Périodes par an"), 1, 1000, 252, 1) if mode == "Custom" else None
     horizon = number("horizon", tr("Risk horizon (observations)", "Horizon (observations)"), 1,
