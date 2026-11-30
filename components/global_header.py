@@ -9,7 +9,7 @@ FAMILIES={
     'markets':('welcome','markets','security'),
     'derivatives':('equity-derivatives','structured-products','derivatives'),
     'analytics':('analytics',),
-    'portfolio':('overview','risk','financing'),
+    'portfolio':('overview','risk','historical-risk','financing'),
     'world':('world',),'news':('news',),'board':('board',),
 }
 PAGES=tuple(p for family in FAMILIES.values() for p in family)
@@ -42,6 +42,7 @@ def _family_changed():
 def _page_changed():navigate(st.session_state['workspace'])
 
 def page_label(page):
+    if page=='historical-risk':return tr('Historical portfolio risk','Risque historique du portefeuille')
     if page=='world':return tr('World','Monde')
     if page=='news':return tr('News','Actualités')
     if page=='board':return 'Board'

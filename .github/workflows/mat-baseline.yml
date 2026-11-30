@@ -1,7 +1,7 @@
 name: MAT baseline
 on:
   push:
-    branches: [codex/mission-003-ci-baseline]
+    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk]
 permissions:
   contents: read
 jobs:
