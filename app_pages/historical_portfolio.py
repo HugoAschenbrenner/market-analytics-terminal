@@ -9,10 +9,17 @@ from reports.excel_exporter import generate_portfolio_risk_report
 STATE = "historical_portfolio_inputs"
 
 
+def clear_dataset_inputs():
+    st.session_state[STATE].clear()
+    for key in list(st.session_state):
+        if key == "hp_mode" or key.startswith("hp_input_"):
+            del st.session_state[key]
+
+
 def capture_upload():
     uploaded = st.session_state["hp_upload_" + str(st.session_state.get("hp_generation", 0))]
     saved = st.session_state[STATE]
-    saved.clear()
+    clear_dataset_inputs()
     if uploaded is not None:
         saved.update(payload=uploaded.getvalue(), name=uploaded.name)
 
@@ -26,10 +33,14 @@ def render(state):
               if "payload" in saved else tr("Synthetic sample", "Exemple synthétique"))
     st.info(source)
     if "payload" in saved and st.button(tr("Use synthetic sample", "Utiliser l’exemple synthétique"), key="hp_reset"):
-        saved.clear()
+        clear_dataset_inputs()
         st.session_state["hp_generation"] = st.session_state.get("hp_generation", 0) + 1
         st.rerun()
-    prices = read_prices(saved.get("payload"))
+    try:
+        prices = read_prices(saved.get("payload"))
+    except (UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+        st.error(tr("Cannot read price CSV", "Lecture du CSV impossible") + f" · {exc}")
+        return
     st.dataframe(prices.tail(20))
     frequency = engine.analyze_price_frequency(prices)
     returns = engine.calculate_asset_returns(prices)
@@ -77,5 +88,5 @@ def render(state):
                        (tr("Assumed stress shocks", "Hypothèses de choc"), "stress_df")]:
         st.subheader(label)
         st.dataframe(tables[key])
-    st.download_button(tr("Download risk report", "Télécharger le rapport"), generate_portfolio_risk_report(**tables),
+    st.download_button(tr("Download risk report", "Télécharger le rapport"), lambda: generate_portfolio_risk_report(**tables),
                        "portfolio_risk_report.xlsx", key="hp_report")

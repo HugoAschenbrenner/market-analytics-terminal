@@ -91,3 +91,14 @@ def test_workspace_roundtrip(lang, theme):
     current = app.session_state["terminal"].book
     pd.testing.assert_frame_equal(current.positions, book.positions)
     assert {k:v for k,v in vars(current).items() if k != "positions"} == {k:v for k,v in vars(book).items() if k != "positions"}
+
+
+@pytest.mark.parametrize("payload", [b"\xff\xfeinvalid", b'date,A,B\n"unterminated', b""])
+def test_bad_upload_has_error_and_no_report(payload):
+    app = AppTest.from_file(str(Path("app.py").resolve()), default_timeout=60)
+    app.query_params.update(version="v2", page="historical-risk")
+    app.session_state["historical_portfolio_inputs"] = {"payload": payload, "name": "bad.csv"}
+    app.run()
+    assert not app.exception
+    assert any("Cannot read price CSV" in err.value for err in app.error)
+    assert not app.metric and not app.get("download_button")
