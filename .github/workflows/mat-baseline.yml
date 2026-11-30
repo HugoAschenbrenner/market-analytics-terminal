@@ -1,7 +1,7 @@
 name: MAT baseline
 on:
   push:
-    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk]
+    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk, codex/mission-004-fixed-income-core]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,7 @@ jobs:
           trap 'kill $!' EXIT
           for i in {1..40}; do curl -fsS localhost:8501/_stcore/health && break; sleep 1; done
           CHROME_BIN="$(command -v google-chrome)" PYTHONPATH="$RUNNER_TEMP/browser-tools" python tests/browser/historical_portfolio_smoke.py
+          CHROME_BIN="$(command -v google-chrome)" PYTHONPATH="$RUNNER_TEMP/browser-tools" python tests/browser/bond_portfolio_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
