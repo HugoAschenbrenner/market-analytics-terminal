@@ -1,3 +1,4 @@
+from pathlib import Path
 from io import BytesIO
 
 import numpy as np
@@ -71,7 +72,7 @@ def test_flat_prices():
 
 @pytest.mark.parametrize("lang,theme", [("fr","light"),("en","dark")])
 def test_workspace_roundtrip(lang, theme):
-    app = AppTest.from_file("app.py", default_timeout=60)
+    app = AppTest.from_file(str(Path("app.py").resolve()), default_timeout=60)
     app.query_params.update(version="v2", page="historical-risk", lang=lang, theme=theme)
     app.run()
     assert not app.exception and not app.error
@@ -87,4 +88,6 @@ def test_workspace_roundtrip(lang, theme):
     assert not app.exception and not app.error
     assert "monthly.csv" in app.info[0].value
     assert app.number_input(key="hp_input_rf").value == 4.
-    assert app.session_state["terminal"].book == book
+    current = app.session_state["terminal"].book
+    pd.testing.assert_frame_equal(current.positions, book.positions)
+    assert {k:v for k,v in vars(current).items() if k != "positions"} == {k:v for k,v in vars(book).items() if k != "positions"}
