@@ -1,7 +1,7 @@
 name: MAT baseline
 on:
   push:
-    branches: [codex/mission-003-ci-baseline]
+    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk]
 permissions:
   contents: read
 jobs:
@@ -53,6 +53,13 @@ jobs:
           check objects git fsck --full || :
           check tree bash -ec 'git diff --check; git diff --exit-code; git diff --cached --exit-code; git status --porcelain > "$RUNNER_TEMP/mat-status"; cat "$RUNNER_TEMP/mat-status"; test ! -s "$RUNNER_TEMP/mat-status"' || :
           exit "$failed"
+      - name: Historical portfolio browser acceptance
+        run: |
+          python -m pip install --target "$RUNNER_TEMP/browser-tools" playwright==1.56.0
+          python -m streamlit run app.py --server.headless=true > "$RUNNER_TEMP/mat-baseline/streamlit.log" 2>&1 &
+          trap 'kill $!' EXIT
+          for i in {1..40}; do curl -fsS localhost:8501/_stcore/health && break; sleep 1; done
+          CHROME_BIN="$(command -v google-chrome)" PYTHONPATH="$RUNNER_TEMP/browser-tools" python tests/browser/historical_portfolio_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
