@@ -121,6 +121,11 @@ def render(state):
     st.subheader(tr("Scenario P&L", "P&L des scénarios"))
     st.caption(tr("Rate scenarios apply duration and convexity to full values in base currency using contractual maturity buckets. Spread stress scales eligible CS01 by the curve shock.",
                   "Les scénarios de taux appliquent duration et convexité aux valeurs coupon couru inclus en devise de base, par tranche contractuelle. Le stress crédit applique le choc de chaque courbe au CS01 éligible."))
+    bucket_note = tr(
+        "Steepener shocks are +10/+15/+25/+35 bp across 0–2Y, 2–5Y, 5–10Y and 10Y+. The flattener reverses that sequence. Each bond receives one bucket shock. These are whole-bond approximations, not key-rate DV01s.",
+        "Chocs de pentification de +10/+15/+25/+35 pb sur 0–2 ans, 2–5 ans, 5–10 ans et 10 ans et plus. L’aplatissement inverse cet ordre. Chaque obligation reçoit un choc unique par tranche, sans calcul de sensibilité aux nœuds de courbe.",
+    )
+    st.caption(bucket_note)
     shocks = {}
     for curve in sorted(risk.loc[risk.credit_spread_eligible, "credit_curve_key"].unique()):
         field = "spread_" + curve
@@ -153,6 +158,7 @@ def render(state):
     st.caption(tr("Educational hedge size. Linear P&L uses −DV01 × yield move in bp and omits convexity.",
                   "Dimensionnement indicatif. Le P&L linéaire vaut −DV01 × choc en pb et exclut la convexité."))
     notes = [
+        bucket_note,
         "Source: " + ("User-provided, unverified: " + saved["name"] if "name" in saved else "Synthetic sample"),
         f"Valuation / settlement: {saved['date']}; pricing: {mode}; default day count: {day}; when-issued: {policy}; tolerance: {saved['tol']} points per 100.",
         f"Base: {base}. FX in base units per local unit: {rates}.",
@@ -163,4 +169,4 @@ def render(state):
                   scenario_df=scenarios, commentary=commentary+notes, currency_df=currency, credit_exposure_df=credit)
     st.download_button(tr("Download fixed income report", "Télécharger le rapport obligataire"),
                        lambda: generate_fixed_income_risk_report(**report), "fixed_income_risk_report.xlsx",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=prefix+"report")
+                       on_click="ignore", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=prefix+"report")

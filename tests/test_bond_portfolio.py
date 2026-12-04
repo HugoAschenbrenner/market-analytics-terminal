@@ -125,3 +125,50 @@ def test_scenario_attribution_and_report_snapshot(monkeypatch):
     app.number_input(key="bond_1_hedge_EUR").set_value(0.).run()
     assert app.error and "fixed_income_risk_report.xlsx" not in downloads
     pd.testing.assert_frame_equal(app.session_state["terminal"].book.positions, positions)
+
+
+def test_report_tracks_valuation_inputs_across_reruns(monkeypatch):
+    from io import BytesIO
+    import openpyxl
+    import streamlit as st
+
+    reports = []
+    def capture(label, data, file_name, **kwargs):
+        if file_name == "fixed_income_risk_report.xlsx":
+            reports.append(data)
+
+    monkeypatch.setattr(st, "download_button", capture)
+    app = workspace()
+    controls = [
+        ("date_input", "date", date(2026, 5, 20)),
+        ("selectbox", "day", "30/360"),
+        ("selectbox", "mode", MODES[1]),
+        ("number_input", "USD_EUR", 0.8),
+        ("number_input", "spread_EUR-CUSTOM", 85.0),
+    ]
+    previous = app.dataframe[-1].value.estimated_pnl.copy()
+    for widgets, name, value in controls:
+        getattr(app, widgets)(key="bond_1_" + name).set_value(value).run()
+        assert not app.exception and not app.error
+        current = app.dataframe[-1].value.estimated_pnl
+        assert not current.equals(previous)
+        previous = current.copy()
+        book = openpyxl.load_workbook(BytesIO(reports[-1]()), read_only=True)
+        for sheet, idx in [("Bond_Level_Risk", 1), ("Currency_Exposure", 2),
+                           ("DV01_Buckets", 3), ("Credit_Spread_Exposure", 4),
+                           ("Scenario_PnL", 5)]:
+            header, *rows = list(book[sheet].values)
+            visible = app.dataframe[idx].value
+            assert len(rows) == len(visible)
+            for actual, expected in zip(rows, visible[list(header)].itertuples(index=False, name=None)):
+                for cell, field in zip(actual, expected):
+                    if pd.isna(field) or field == "":
+                        assert cell in (None, "")
+                    elif isinstance(field, (int, float)):
+                        assert cell == pytest.approx(field)
+                    else:
+                        assert cell == field
+        summary = dict(book["Summary"].values)
+        assert summary["Total DV01 in Base Currency per bp"] == pytest.approx(app.dataframe[1].value.dv01_base.sum())
+        assert all(line.value in summary for line in app.text)
+        book.close()
