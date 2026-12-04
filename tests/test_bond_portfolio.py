@@ -56,7 +56,7 @@ def test_policy_repricing_and_navigation(lang, theme):
     app = workspace(lang=lang,theme=theme)
     book = app.session_state["terminal"].book
     positions, revision = book.positions.copy(), book.revision
-    app.selectbox(key="bond_1_mode").set_value(MODES[1]).run()
+    app.radio(key="bond_1_mode").set_value(MODES[1]).run()
     a = app.dataframe[1].value.iloc[0]
     assert a.pricing_yield_used == .09 and not a.price_reconciled
     app.number_input(key="bond_1_tol").set_value(100.).run()
@@ -142,7 +142,7 @@ def test_report_tracks_valuation_inputs_across_reruns(monkeypatch):
     controls = [
         ("date_input", "date", date(2026, 5, 20)),
         ("selectbox", "day", "30/360"),
-        ("selectbox", "mode", MODES[1]),
+        ("radio", "mode", MODES[1]),
         ("number_input", "USD_EUR", 0.8),
         ("number_input", "spread_EUR-CUSTOM", 85.0),
     ]

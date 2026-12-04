@@ -64,9 +64,13 @@ def render(state):
 
     saved["date"] = st.date_input(tr("Valuation / settlement date", "Date de valorisation / règlement"),
                                   value=saved.get("date", date.today()), key=prefix+"date")
-    mode = choice("mode", tr("Yield convention", "Convention de rendement"), MODES, MODES[0],
-                  {MODES[0]: tr("Solve YTM", "Calculer le rendement implicite"),
-                   MODES[1]: tr("Audit supplied YTM", "Auditer le rendement fourni")})
+    mode_labels = {MODES[0]: tr("Solve YTM", "Calculer le rendement implicite"),
+                   MODES[1]: tr("Audit supplied YTM", "Auditer le rendement fourni")}
+    mode = saved["mode"] = st.radio(
+        tr("Yield convention", "Convention de rendement"), MODES,
+        index=MODES.index(saved.get("mode", MODES[0])), format_func=mode_labels.get,
+        key=prefix+"mode", horizontal=True,
+    )
     day = choice("day", tr("Default day count", "Base de calcul par défaut"), ["ACT/ACT","ACT/365F","30/360"], "ACT/ACT")
     policy = choice("policy", tr("When-issued policy", "Titres avant émission"), ["Flag","Reject"], "Flag",
                     {"Flag":tr("Flag", "Signaler"), "Reject":tr("Reject", "Rejeter")})
