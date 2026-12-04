@@ -1,7 +1,7 @@
 name: MAT baseline
 on:
   push:
-    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk, codex/mission-004-fixed-income-core]
+    branches: [codex/mission-003-ci-baseline, codex/mission-003-historical-risk, codex/mission-004-fixed-income-core, codex/mission-004-fixed-income-scenarios]
 permissions:
   contents: read
 jobs:
