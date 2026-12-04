@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from core.monitor_copy import tr
+from reports.excel_exporter import generate_fixed_income_risk_report
 from engines import fixed_income_engine as fi
 
 STATE = "bond_portfolio_inputs"
@@ -63,9 +64,13 @@ def render(state):
 
     saved["date"] = st.date_input(tr("Valuation / settlement date", "Date de valorisation / règlement"),
                                   value=saved.get("date", date.today()), key=prefix+"date")
-    mode = choice("mode", tr("Yield convention", "Convention de rendement"), MODES, MODES[0],
-                  {MODES[0]: tr("Solve YTM", "Calculer le rendement implicite"),
-                   MODES[1]: tr("Audit supplied YTM", "Auditer le rendement fourni")})
+    mode_labels = {MODES[0]: tr("Solve YTM", "Calculer le rendement implicite"),
+                   MODES[1]: tr("Audit supplied YTM", "Auditer le rendement fourni")}
+    mode = saved["mode"] = st.radio(
+        tr("Yield convention", "Convention de rendement"), MODES,
+        index=MODES.index(saved.get("mode", MODES[0])), format_func=mode_labels.get,
+        key=prefix+"mode", horizontal=True,
+    )
     day = choice("day", tr("Default day count", "Base de calcul par défaut"), ["ACT/ACT","ACT/365F","30/360"], "ACT/ACT")
     policy = choice("policy", tr("When-issued policy", "Titres avant émission"), ["Flag","Reject"], "Flag",
                     {"Flag":tr("Flag", "Signaler"), "Reject":tr("Reject", "Rejeter")})
@@ -106,10 +111,66 @@ def render(state):
     st.subheader(tr("Contract pricing and risk", "Valorisation et risque par contrat"))
     st.dataframe(risk)
     st.subheader(tr("Currency exposures", "Expositions par devise"))
-    st.dataframe(fi.build_currency_exposure_table(risk))
+    currency = fi.build_currency_exposure_table(risk)
+    st.dataframe(currency)
     st.subheader(tr("Contractual DV01 buckets", "DV01 par tranche contractuelle"))
-    st.dataframe(fi.calculate_dv01_by_bucket(risk))
+    buckets = fi.calculate_dv01_by_bucket(risk)
+    st.dataframe(buckets)
     st.subheader(tr("Credit curve exposure", "Exposition par courbe de crédit"))
     st.caption(tr("Eligible CS01 uses direct +1 bp cash-flow repricing. Parallel spread proxy; no OAS adjustment.",
                   "Le CS01 éligible revalorise les flux après +1 pb de spread parallèle, sans ajustement OAS."))
-    st.dataframe(fi.build_credit_spread_exposure_table(risk))
+    credit = fi.build_credit_spread_exposure_table(risk)
+    st.dataframe(credit)
+
+    st.subheader(tr("Scenario P&L", "P&L des scénarios"))
+    st.caption(tr("Rate scenarios apply duration and convexity to full values in base currency using contractual maturity buckets. Spread stress scales eligible CS01 by the curve shock.",
+                  "Les scénarios de taux appliquent duration et convexité aux valeurs coupon couru inclus en devise de base, par tranche contractuelle. Le stress crédit applique le choc de chaque courbe au CS01 éligible."))
+    bucket_note = tr(
+        "Steepener shocks are +10/+15/+25/+35 bp across 0–2Y, 2–5Y, 5–10Y and 10Y+. The flattener reverses that sequence. Each bond receives one bucket shock. These are whole-bond approximations, not key-rate DV01s.",
+        "Chocs de pentification de +10/+15/+25/+35 pb sur 0–2 ans, 2–5 ans, 5–10 ans et 10 ans et plus. L’aplatissement inverse cet ordre. Chaque obligation reçoit un choc unique par tranche, sans calcul de sensibilité aux nœuds de courbe.",
+    )
+    st.caption(bucket_note)
+    shocks = {}
+    for curve in sorted(risk.loc[risk.credit_spread_eligible, "credit_curve_key"].unique()):
+        field = "spread_" + curve
+        shocks[curve] = saved[field] = st.number_input(
+            f"{curve} · " + tr("spread shock (bp)", "choc de spread (pb)"),
+            value=saved.get(field, 50.), step=5., key=prefix+field)
+    scenarios = fi.calculate_scenario_pnl(risk, credit_spread_shocks_bps=shocks)
+    worst = fi.identify_worst_scenario(scenarios)
+    commentary = fi.generate_fixed_income_commentary(risk, buckets, scenarios)
+    st.dataframe(scenarios)
+    st.metric(tr("Worst scenario", "Pire scénario") + " · " + worst["scenario_name"],
+              f"{worst['estimated_pnl']:,.2f} {base}")
+    with st.expander(tr("Desk commentary", "Commentaire de risque")):
+        for line in commentary:
+            st.text(line)
+
+    st.subheader(tr("DV01 hedge and linear sensitivity", "Couverture DV01 et sensibilité linéaire"))
+    field = "hedge_" + base
+    saved[field] = st.number_input(tr("Hedge DV01 per unit", "DV01 unitaire de couverture") + f" ({base}/bp)",
+                                   min_value=0., value=saved.get(field, 75.), step=5., key=prefix+field)
+    if saved[field] <= 0:
+        st.error(tr("Hedge DV01 must be positive.", "Le DV01 de couverture doit être positif."))
+        return
+    units = fi.calculate_hedge_units(summary.total_dv01, saved[field])
+    saved["move"] = st.slider(tr("Parallel yield move (bp)", "Choc parallèle (pb)"),
+                              -100, 100, saved.get("move", 25), 5, key=prefix+"move")
+    linear = fi.estimate_pnl_from_yield_move(summary.total_dv01, saved["move"])
+    st.metric(tr("Approximate offsetting units", "Unités de couverture approximatives"), f"{units:,.2f}")
+    st.metric(tr("Linear P&L", "P&L linéaire"), f"{linear:,.2f} {base}")
+    st.caption(tr("Educational hedge size. Linear P&L uses −DV01 × yield move in bp and omits convexity.",
+                  "Dimensionnement indicatif. Le P&L linéaire vaut −DV01 × choc en pb et exclut la convexité."))
+    notes = [
+        bucket_note,
+        "Source: " + ("User-provided, unverified: " + saved["name"] if "name" in saved else "Synthetic sample"),
+        f"Valuation / settlement: {saved['date']}; pricing: {mode}; default day count: {day}; when-issued: {policy}; tolerance: {saved['tol']} points per 100.",
+        f"Base: {base}. FX in base units per local unit: {rates}.",
+        f"Eligible credit curve shocks (bp): {shocks}. Credit P&L is linear in repriced CS01.",
+        f"Educational hedge: {units} units at {saved[field]} {base}/bp per unit. Linear P&L at {saved['move']} bp: {linear} {base}.",
+    ]
+    report = dict(summary=fi.portfolio_summary_to_dict(summary), risk_df=risk, bucket_df=buckets,
+                  scenario_df=scenarios, commentary=commentary+notes, currency_df=currency, credit_exposure_df=credit)
+    st.download_button(tr("Download fixed income report", "Télécharger le rapport obligataire"),
+                       lambda: generate_fixed_income_risk_report(**report), "fixed_income_risk_report.xlsx",
+                       on_click="ignore", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=prefix+"report")

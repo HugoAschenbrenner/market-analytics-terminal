@@ -32,8 +32,14 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         send("replacement.csv", csv.replace(b",B",b",C"))
         expect(weight).to_have_value("50.00")
         expect(rf).to_have_value("2.00")
+        # The inputs precede the deferred download in the Streamlit render.
+        # Wait for the replacement dataset's script to finish publishing its controls.
+        expect(page.get_by_test_id("stApp")).to_have_attribute("data-test-script-state", "notRunning")
+        button = report.get_by_role("button")
+        button.scroll_into_view_if_needed()
+        expect(button).to_be_enabled()
         with page.expect_download() as event:
-            report.locator("button,a").first.click()
+            button.click()
         file = Path(tmp)/event.value.suggested_filename
         event.value.save_as(file)
         book = openpyxl.load_workbook(file)

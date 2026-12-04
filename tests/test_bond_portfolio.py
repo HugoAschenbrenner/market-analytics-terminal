@@ -56,7 +56,7 @@ def test_policy_repricing_and_navigation(lang, theme):
     app = workspace(lang=lang,theme=theme)
     book = app.session_state["terminal"].book
     positions, revision = book.positions.copy(), book.revision
-    app.selectbox(key="bond_1_mode").set_value(MODES[1]).run()
+    app.radio(key="bond_1_mode").set_value(MODES[1]).run()
     a = app.dataframe[1].value.iloc[0]
     assert a.pricing_yield_used == .09 and not a.price_reconciled
     app.number_input(key="bond_1_tol").set_value(100.).run()
@@ -74,3 +74,101 @@ def test_policy_repricing_and_navigation(lang, theme):
     current = app.session_state["terminal"].book
     pd.testing.assert_frame_equal(current.positions,positions)
     assert current.revision == revision
+
+
+def test_scenario_attribution_and_report_snapshot(monkeypatch):
+    from io import BytesIO
+    import openpyxl
+    import streamlit as st
+
+    downloads = {}
+    def capture(label, data, file_name, **kwargs):
+        downloads[file_name] = data
+    monkeypatch.setattr(st, "download_button", capture)
+    app = workspace(CSV.replace(b"Issuer A", b"=1+1"))
+    positions = app.session_state["terminal"].book.positions.copy()
+    app.number_input(key="bond_1_spread_EUR-CUSTOM").set_value(85.).run()
+    app.number_input(key="bond_1_USD_EUR").set_value(.8).run()
+    app.slider(key="bond_1_move").set_value(-50).run()
+    assert not app.exception and not app.error
+    risk = app.dataframe[1].value
+    scenarios = app.dataframe[-1].value
+    expected = fi.calculate_scenario_pnl(risk, {"EUR-CUSTOM":85.})
+    pd.testing.assert_frame_equal(scenarios, expected)
+    a,b = risk.itertuples(index=False)
+    assert b.full_market_value_base == pytest.approx(392000)
+    for row, shocks in zip(scenarios.iloc[:5].itertuples(), [(25,25),(50,50),(-25,-25),(15,25),(25,15)]):
+        d = -sum(bond.modified_duration*bond.full_market_value_base*bp/10000 for bond,bp in zip((a,b),shocks))
+        c = sum(.5*bond.convexity*bond.full_market_value_base*(bp/10000)**2 for bond,bp in zip((a,b),shocks))
+        assert row.duration_pnl == pytest.approx(d)
+        assert row.convexity_pnl == pytest.approx(c)
+        assert row.estimated_pnl == pytest.approx(d+c)
+    assert scenarios.iloc[-1].estimated_pnl == pytest.approx(-85*a.cs01_base)
+    assert b.cs01_base == 0
+    worst = scenarios.loc[scenarios.estimated_pnl.idxmin()]
+    metrics = {item.label:item.value for item in app.metric}
+    assert metrics["Worst scenario · "+worst.scenario_name] == f"{worst.estimated_pnl:,.2f} EUR"
+    dv01 = risk.dv01_base.sum()
+    assert metrics["Approximate offsetting units"] == f"{dv01/75:,.2f}"
+    assert metrics["Linear P&L"] == f"{50*dv01:,.2f} EUR"
+    data = downloads["fixed_income_risk_report.xlsx"]()
+    book = openpyxl.load_workbook(BytesIO(data))
+    assert book.sheetnames == ["Summary","Bond_Level_Risk","Currency_Exposure","Credit_Spread_Exposure","DV01_Buckets","Scenario_PnL","Methodology"]
+    assert any(c.value=="=1+1" and c.data_type=="s" for row in book["Bond_Level_Risk"] for c in row)
+    notes = str(list(book["Summary"].values))
+    assert "contract.csv" in notes and "EUR-CUSTOM" in notes and worst.scenario_name in notes
+    assert "duration" in str(list(book["Methodology"].values)).lower()
+    exported = pd.read_excel(BytesIO(data), sheet_name="Scenario_PnL")
+    pd.testing.assert_frame_equal(exported, scenarios, check_dtype=False)
+    print("004B fixture", dv01, scenarios.estimated_pnl.tolist())
+    downloads.clear()
+    app.number_input(key="bond_1_hedge_EUR").set_value(0.).run()
+    assert app.error and "fixed_income_risk_report.xlsx" not in downloads
+    pd.testing.assert_frame_equal(app.session_state["terminal"].book.positions, positions)
+
+
+def test_report_tracks_valuation_inputs_across_reruns(monkeypatch):
+    from io import BytesIO
+    import openpyxl
+    import streamlit as st
+
+    reports = []
+    def capture(label, data, file_name, **kwargs):
+        if file_name == "fixed_income_risk_report.xlsx":
+            reports.append(data)
+
+    monkeypatch.setattr(st, "download_button", capture)
+    app = workspace()
+    controls = [
+        ("date_input", "date", date(2026, 5, 20)),
+        ("selectbox", "day", "30/360"),
+        ("radio", "mode", MODES[1]),
+        ("number_input", "USD_EUR", 0.8),
+        ("number_input", "spread_EUR-CUSTOM", 85.0),
+    ]
+    previous = app.dataframe[-1].value.estimated_pnl.copy()
+    for widgets, name, value in controls:
+        getattr(app, widgets)(key="bond_1_" + name).set_value(value).run()
+        assert not app.exception and not app.error
+        current = app.dataframe[-1].value.estimated_pnl
+        assert not current.equals(previous)
+        previous = current.copy()
+        book = openpyxl.load_workbook(BytesIO(reports[-1]()), read_only=True)
+        for sheet, idx in [("Bond_Level_Risk", 1), ("Currency_Exposure", 2),
+                           ("DV01_Buckets", 3), ("Credit_Spread_Exposure", 4),
+                           ("Scenario_PnL", 5)]:
+            header, *rows = list(book[sheet].values)
+            visible = app.dataframe[idx].value
+            assert len(rows) == len(visible)
+            for actual, expected in zip(rows, visible[list(header)].itertuples(index=False, name=None)):
+                for cell, field in zip(actual, expected):
+                    if pd.isna(field) or field == "":
+                        assert cell in (None, "")
+                    elif isinstance(field, (int, float)):
+                        assert cell == pytest.approx(field)
+                    else:
+                        assert cell == field
+        summary = dict(book["Summary"].values)
+        assert summary["Total DV01 in Base Currency per bp"] == pytest.approx(app.dataframe[1].value.dv01_base.sum())
+        assert all(line.value in summary for line in app.text)
+        book.close()
