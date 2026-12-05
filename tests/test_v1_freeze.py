@@ -49,7 +49,7 @@ def test_v1_import_closure_stays_inside_frozen_files():
 @pytest.mark.parametrize('version', [None, 'v1', 'invalid'])
 @pytest.mark.parametrize('language', ['en', 'fr'])
 def test_v2_only_route_cannot_activate_lab_in_v1(version, language):
-    app = AppTest.from_file(str(ROOT / 'app.py'), default_timeout=40)
+    app = AppTest.from_string("from terminal_v1 import render\nrender()", default_timeout=40)
     app.query_params.update(page='equity-derivatives', lang=language)
     if version is not None:
         app.query_params['version'] = version
@@ -72,7 +72,7 @@ def test_all_frozen_v1_routes_render_without_v2_lab(page, monkeypatch):
     monkeypatch.setattr(quotes, 'fetch_yfinance_quotes', empty_quotes)
     monkeypatch.setattr(rates, 'fetch_yfinance_quotes', empty_quotes)
     monkeypatch.setattr(rates, 'fetch_treasury_yield_curve', lambda **kwargs: rates.build_sample_treasury_curve_payload())
-    app = AppTest.from_file(str(ROOT / 'app.py'), default_timeout=40)
+    app = AppTest.from_string("from terminal_v1 import render\nrender()", default_timeout=40)
     app.query_params.update(page=page)
     app.run()
     assert not app.exception and not app.error

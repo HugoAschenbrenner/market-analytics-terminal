@@ -2,7 +2,6 @@
   "reference_commit": "a68b64c1d1e9092322a4a6fce0c4f9fc19ced0b9",
   "files": {
     ".streamlit/config.toml": "95fdb4322ee6419fddc114bb968044ca2d0faf8b82c982affe3e265afc93cb32",
-    "app.py": "53698742fea3ce168a59ffc591ddb88c26611a7dc3f6c4e1792d28b94af93e9c",
     "app_pages/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "app_pages/common.py": "859dc5186dbddafbabaf8d89c28f365106909241512d1a6cbdffc37b2db33058",
     "app_pages/cross_asset_dashboard.py": "6c7c1640a44935303cc642b7935f38c339aa0fbcca485131ccc2950cf813c0dd",

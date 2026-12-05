@@ -12,8 +12,6 @@ def render():
     if page_from_query() in book_pages:
         ensure_market(state)
     global_header(state)
-    from components.version_switch import render_version_switch
-    render_version_switch("v2", state.ui.language, state.ui.theme)
     if state.ui.page in book_pages or state.ui.page=='equity-derivatives':
         context=st.session_state.get('security_context')
         if context:

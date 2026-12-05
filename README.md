@@ -1,16 +1,12 @@
 # Market Analytics Terminal
 
-A Python/R Sales & Trading and cross-asset risk workstation by Hugo Aschenbrenner. **Input → Calculation → Scenario → Interpretation → Export** connects an Equity Derivatives Volatility & Risk Lab with curve analytics, portfolio risk and structured products. V2 provides English/French and light/dark controls.
+A Python/R Sales & Trading and cross-asset risk workstation by Hugo Aschenbrenner. **Input → Calculation → Scenario → Interpretation → Export** connects an Equity Derivatives Volatility & Risk Lab with curve analytics, portfolio risk and structured products. The terminal provides English/French and light/dark controls.
 
-The [hosted terminal](https://market-analytics-terminal.streamlit.app/) opens on **V1**, the main version. Use **Discover V2** at the top of any V1 module to open the [V2 introduction](https://market-analytics-terminal.streamlit.app/?version=v2), and **Back to V1** to return. Both interfaces run in the same deployment. Switching versions starts a new session; export any work first. **V1 is frozen at `a68b64c`**. All subsequent product/UI/analytics work, including the Equity Derivatives lab, belongs exclusively to V2, selected explicitly with `version=v2`. See the [V1 freeze and selective rollback record](docs/v1_freeze.md).
+The [Market Analytics Terminal](https://market-analytics-terminal.streamlit.app/) opens on **Start / Accueil**, with six focused workspace cards and explanations of data, controls and simulations. Book workspaces share a demo portfolio. The EQD and zero-curve labs use independent session inputs, synthesized in the overview without adding them to portfolio totals. Public context carries observation dates and source labels. The default option chain and portfolio risk history are deterministic synthetic examples; a user chain can supply prices or IVs. These are educational analytics, not executable quotes, issuer valuations or regulatory risk measures.
 
-V2 opens on **Start / Accueil**, with six focused workspace cards and explanations of data, controls and simulations. Book workspaces share a demo portfolio. The EQD and zero-curve labs use independent session inputs, synthesized in the overview without adding them to portfolio totals. Public context carries observation dates and source labels. The default option chain and portfolio risk history are deterministic synthetic examples; a user chain can supply prices or IVs. These are educational analytics, not executable quotes, issuer valuations or regulatory risk measures.
-
-Select **Open the overview / Ouvrir la vue d’ensemble** to begin, or choose a workspace card. Returning to Start preserves the current portfolio. Start and Equity Derivatives load without fetching market data. Other book workspaces request optional public context. Use `?version=v2&page=welcome&lang=fr&theme=dark` for the French introduction, or `?version=v2&page=equity-derivatives` to enter the lab directly.
+Select **Open the overview / Ouvrir la vue d’ensemble** to begin, or choose a workspace card. Returning to Start preserves the current portfolio. Start and Equity Derivatives load without fetching market data. Other book workspaces request optional public context. Use `?page=welcome&lang=fr&theme=dark` for the French introduction, or `?page=equity-derivatives` to enter the lab directly.
 
 ## A 90-second demonstration
-
-Select **Discover V2** first. This flow describes the developing V2; V1 keeps its six original pages unchanged.
 
 1. **Home / Start — 0–10 s:** identify the version, the shared book and the independent lab examples.
 2. **Equity Derivatives — 10–40 s:** read ATM IV and downside skew; switch smile/term views. Open Scenario P&L, apply −5% spot / +3 vol points and compare full repricing with local Greeks. Open Delta hedge to see the residual risk after neutralizing initial Delta.
@@ -19,7 +15,7 @@ Select **Discover V2** first. This flow describes the developing V2; V1 keeps it
 5. **Portfolio Risk — 65–80 s:** open Risk Lab → VaR. Contrast historical VaR with Gaussian Component VaR, inspect the largest contributor and PCA, then vary the correlation blend.
 6. **Cross-Asset synthesis / Desk Overview — 80–90 s:** read the same lab scenario outputs beside the book summary, keeping their scopes separate. Prepare the combined lab workbook from EQD, Curves or Attribution.
 
-Select Multi-Asset Balanced, Rates & FX Macro, Equity Options Book or Structured Products / Hedged Book. CSV import is optional under **Load custom book**; the editable book supports 100 positions. Language, theme and book selections persist within the session. Links can specify `?version=v2&page=overview&lang=en&theme=dark`.
+Select Multi-Asset Balanced, Rates & FX Macro, Equity Options Book or Structured Products / Hedged Book. CSV import is optional under **Load custom book**; the editable book supports 100 positions. Language, theme and book selections persist within the session. Links can specify `?page=overview&lang=en&theme=dark`.
 
 ## Workspaces and analytics
 
@@ -100,7 +96,7 @@ The full test suite also requires **Node.js 20+** on `PATH` (or `NODE_BINARY` se
 ## Architecture
 
 ```text
-app.py                 version router (V1 by default, V2 opt-in)
+app.py                 public entry point for the modern terminal
 terminal_v1.py         frozen Home plus five original modules; public default
 terminal_v2.py         shared session initialization and V2 workspace routing
 core/                  typed state, book validation, i18n, semantic themes
@@ -113,7 +109,7 @@ r_analytics/           standalone report, CSV/PNG outputs
 tests/                financial, state, UI, report and R regression coverage
 ```
 
-`tests/v1_frozen_manifest.json` locks the V1 import closure, styles, router, version switch, reports, dependencies and sample assets to their `a68b64c` bytes. New V2 behavior must use V2 modules or adapters around frozen pure engines. The V2 attribution adapter lives in `engines/portfolio_attribution_engine.py`; the original V1 portfolio engine remains unchanged. Do not refresh the freeze manifest to accommodate V2 work.
+`tests/v1_frozen_manifest.json` locks the V1 import closure, styles, archived version switch, reports, dependencies and sample assets to their `a68b64c` bytes. New V2 behavior must use V2 modules or adapters around frozen pure engines. The V2 attribution adapter lives in `engines/portfolio_attribution_engine.py`; the original V1 portfolio engine remains unchanged. Do not refresh the freeze manifest to accommodate V2 work.
 
 See [project architecture](docs/project_overview.md), [financial conventions and validation](docs/technical_validation.md), [V2 requirement completion](docs/v2_completion.md), [checkpoint history](docs/v2_progress.md), [test migration ledger](docs/v2_test_migration.md) and the [original audit](docs/audit_2026_09_10.md). Interview wording is in [CV positioning](docs/cv_positioning.md).
 

@@ -6,7 +6,7 @@ from core.charting import style_figure
 
 def language() -> str:
     state=st.session_state.get('terminal')
-    return state.ui.language if state and st.query_params.get('version')=='v2' else st.query_params.get('lang','en')
+    return state.ui.language if state else st.query_params.get('lang','en')
 
 
 def tr(en: str, fr: str) -> str:
@@ -15,7 +15,7 @@ def tr(en: str, fr: str) -> str:
 
 def plot(figure,key: str,height: int=330):
     state=st.session_state.get('terminal')
-    theme=state.ui.theme if state and st.query_params.get('version')=='v2' else 'light'
+    theme=state.ui.theme if state else 'light'
     st.plotly_chart(style_figure(figure,theme,height),key=key,width='stretch',theme=None,
                    config={'displayModeBar':False,'responsive':True,'scrollZoom':False})
 

@@ -56,7 +56,7 @@ def global_header(state):
     apply_theme(state.ui.theme)
     with st.container(key='terminal-header'):
         brand,search,language,theme=st.columns([1.1,2,.4,.5])
-        brand.markdown('<div class="desk-brand">MAT <span style="font-weight:400">/ V2</span></div>',unsafe_allow_html=True)
+        brand.markdown('<div class="desk-brand">MAT</div>',unsafe_allow_html=True)
         search.selectbox(tr('Find a security','Chercher un instrument'),[s.id for s in DIRECTORY],index=None,
             format_func=lambda id:f'{id} · {SECURITIES[id].name}',placeholder=tr('Search name or ticker…','Nom ou symbole…'),
             key='security_search',on_change=_search,label_visibility='collapsed')
