@@ -7,7 +7,7 @@ from core.v2_theme import TOKENS
 from core.monitor_copy import tr
 from services.market_monitor import get_market_service
 
-@st.fragment(run_every=300)
+@st.fragment(run_every=300, parallel=True)
 def render_ticker():
     from components.global_header import open_security
     data=get_market_service().quotes(TICKER_IDS)
