@@ -59,7 +59,9 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 6
         timeout-minutes: 2
         continue-on-error: true
-        run: python -m tests.connected_market_smoke
+        run: |
+          python -m tests.ecb_diagnostic
+          python -m tests.connected_market_smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
