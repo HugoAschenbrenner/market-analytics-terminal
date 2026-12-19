@@ -10,6 +10,18 @@ from components.chart_card import curve_chart
 from services.book_risk import book_risk
 from engines.desk_scenario_engine import scenario_summary
 
+# Only cache the rendered bars. Revalue the book and stress scenarios before
+# every lookup. Language and theme also affect the Plotly output.
+@st.cache_data(scope='session', max_entries=12, show_spinner=False)
+def _bar(series, title, x_label, language, theme):
+    x, y = series.columns
+    labels = {x: t(x_label), y: t('risk_contribution' if y == 'contribution' else y)}
+    fig = px.bar(series, x=x, y=y, title=t(title), labels=labels)
+    if y == 'contribution':
+        fig.update_yaxes(tickformat='.1%')
+    chart(fig, height=250)
+
+
 def render(state):
     market_strip(state)
     risk=book_risk(state); frame=risk['marks']
@@ -21,13 +33,13 @@ def render(state):
     a,b=st.columns(2)
     with a: curve_chart(state,height=250)
     with b:
-        chart(px.bar(risk['contributions'],x='id',y='contribution',title=t('risk_contribution'),labels={'id':t('position'),'contribution':t('risk_contribution')}).update_yaxes(tickformat='.1%'),height=250)
+        _bar(risk['contributions'][['id', 'contribution']], 'risk_contribution', 'position', state.ui.language, state.ui.theme)
     a,b=st.columns(2)
     with a:
-        display=stress.assign(scenario=stress.scenario.map(t))
-        chart(px.bar(display,x='scenario',y='pnl',title=t('stress'),labels={'scenario':t('scenario'),'pnl':t('pnl')}),height=250)
+        display = stress[['scenario', 'pnl']].assign(scenario=stress.scenario.map(t))
+        _bar(display, 'stress', 'scenario', state.ui.language, state.ui.theme)
     with b:
-        chart(px.bar(frame,x='ticker',y='delta_cash',title=t('delta_cash'),labels={'ticker':t('position'),'delta_cash':t('delta_cash')}),height=250)
+        _bar(frame[['ticker', 'delta_cash']], 'delta_cash', 'position', state.ui.language, state.ui.theme)
     st.subheader(t('top_risks'))
     gross=frame.market_value.abs().sum(); largest=frame.loc[frame.market_value.abs().idxmax()]
     insights=[t('insight.concentration',asset=largest.ticker,weight=abs(largest.market_value)/gross),t('insight.stress',scenario=t(worst.scenario),loss=worst.pnl/risk['nav'])]

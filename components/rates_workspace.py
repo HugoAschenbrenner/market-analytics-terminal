@@ -13,6 +13,12 @@ from services.market_data import curve_overlay
 from services.analytics import marked_positions
 from engines.rates_tools_engine import carry_roll,yield_price_curve,key_rate_ladder
 
+@st.cache_data(scope='session', max_entries=4, show_spinner=False)
+def _curve_change(change, language, theme):
+    fig = go.Figure(go.Bar(x=change.index, y=change))
+    chart(fig.update_layout(title=t('curve.change'), xaxis_title=t('tenor'), yaxis_title='bp'), height=210)
+
+
 def render_rates(state):
     from components.lab_common import tr
     tabs=st.tabs([t('curve'),t('curve.bucket'),t('curve_trade'),tr('Zero Curve Lab','Labo courbe zéro')],key='rates_tabs',on_change='rerun')
@@ -25,7 +31,8 @@ def render_rates(state):
                     data_status(payload);last=curve_overlay(payload);prior=curve_overlay(payload,7)
                     st.metric(f'{currency} 2s10s / 5s30s',f'{(last[10]-last[2])*100:.1f} / {(last[30]-last[5])*100:.1f} bp')
                     st.caption(t('curve.regime')+' · '+t('curve.normal' if last[10]>=last[2] else 'curve.inverted'))
-                    if prior is not None:chart(go.Figure(go.Bar(x=last.index,y=(last-prior)*100)).update_layout(title=t('curve.change'),xaxis_title=t('tenor'),yaxis_title='bp'),height=210)
+                    if prior is not None:
+                        _curve_change((last-prior)*100, state.ui.language, state.ui.theme)
             formula_panel('rates.method')
     if tabs[1].open:
         with tabs[1]:

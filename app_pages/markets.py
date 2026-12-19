@@ -13,8 +13,7 @@ from services.market_data import ensure_market,curve_overlay
 from services.analytics import marked_positions
 
 def render(state):
-    if st.button(t('refresh')):
-        ensure_market(state,refresh=True); st.rerun()
+    st.button(t('refresh'), on_click=ensure_market, args=(state,), kwargs={'refresh': True})
     tabs=st.tabs([t('rates'),t('fx'),t('equity_vol')],key='markets_tabs',on_change='rerun')
     if tabs[0].open:
         with tabs[0]:

@@ -15,6 +15,11 @@ from engines.risk_factor_engine import backtest_var,curve_pca
 from engines.rates_tools_engine import key_rate_ladder
 from engines.desk_scenario_engine import PRESETS,DeskScenario,evaluate_scenario,scenario_summary
 
+@st.cache_data(scope='session', max_entries=4, show_spinner=False)
+def _exposure(frame, language, theme):
+    chart(px.bar(frame,x='id',y='market_value',color='asset_class',title=t('exposure'),labels={'id':t('position'),'market_value':t('value'),'asset_class':t('asset_class')}))
+
+
 def risk_controls(state):
     a,b,c=st.columns(3)
     state.risk.estimator=a.selectbox(t('covariance'),['sample','ewma','ledoit_wolf'],index=['sample','ewma','ledoit_wolf'].index(state.risk.estimator),format_func=lambda x,lang=state.ui.language:t(x,lang))
@@ -29,7 +34,7 @@ def render(state):
             risk=book_risk(state);frame=risk['marks']
             weights=frame.market_value.abs()/frame.market_value.abs().sum()
             kpis([('hhi',float((weights**2).sum())),('effective_assets',float(1/(weights**2).sum()))])
-            chart(px.bar(frame,x='id',y='market_value',color='asset_class',title=t('exposure'),labels={'id':t('position'),'market_value':t('value'),'asset_class':t('asset_class')}))
+            _exposure(frame[['id', 'market_value', 'asset_class']], state.ui.language, state.ui.theme)
     if tabs[1].open:
         with tabs[1]:
             explain("risk")

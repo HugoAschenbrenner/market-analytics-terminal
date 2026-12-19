@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timezone, timedelta
 from io import StringIO
 from threading import RLock
+from weakref import WeakValueDictionary
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 import json
@@ -42,10 +43,14 @@ class MarketCache:
         self.capacity=capacity
         self.entries={}
         self.lock=RLock()
-        self.stripes=[RLock() for _ in range(32)]
+        self.active = WeakValueDictionary()
 
     def get(self,key,loader,ttl=300):
-        with self.stripes[hash(key)%len(self.stripes)]:
+        # Only requests for the same resource should wait on one another.
+        # The last waiter releases the last strong reference to this lock.
+        with self.lock:
+            flight = self.active.setdefault(key, RLock())
+        with flight:
             now=self.clock()
             with self.lock:old=self.entries.get(key)
             wait=60 if old and old.status in ('stale','unavailable') else ttl
@@ -106,12 +111,14 @@ def chart_quote(security,chart):
         price=float(frame.close.iloc[-1]);observed=frame.index[-1].to_pydatetime()
     if security.unit=='yield':
         price=float(frame.close.iloc[-1]);observed=frame.index[-1].to_pydatetime()
-    local_dates=frame.index.tz_convert(security.timezone).date if security.unit!='yield' else frame.index.date
-    current_date=observed.astimezone(__import__('zoneinfo').ZoneInfo(security.timezone)).date() if security.unit!='yield' else observed.date()
-    earlier=frame.loc[local_dates<current_date,'close']
+    # All adapters return sorted UTC indices. Find the previous trading date
+    # without converting every bar of a five-year history on every rerun.
+    zone = 'UTC' if security.unit == 'yield' else security.timezone
+    midnight = pd.Timestamp(observed).tz_convert(zone).normalize()
+    first = frame.index.searchsorted(midnight, side='left')
     # chartPreviousClose describes the beginning of a requested range, not
     # necessarily yesterday. Never use it for a five-year daily move.
-    previous=float(earlier.iloc[-1]) if len(earlier) else meta.get('previousClose',meta.get('regularMarketPreviousClose'))
+    previous=float(frame.close.iloc[first-1]) if first else meta.get('previousClose',meta.get('regularMarketPreviousClose'))
     if not finite(previous):previous=None
     stats={k:meta.get(k) for k in ('fiftyTwoWeekHigh','fiftyTwoWeekLow','regularMarketVolume','exchangeName','fullExchangeName')}
     for key in ('open','high','low','volume'):

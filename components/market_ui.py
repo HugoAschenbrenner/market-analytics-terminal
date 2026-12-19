@@ -38,9 +38,12 @@ def quote_table(ids,key):
         history=service.raw_chart(id)
         spark=history.value[0].close.tail(30).dropna().astype(float).tolist() if history.value else []
         rendered.append(dict(id=id,cells=list(row.values()),spark=spark,sign='positive' if change is not None and change>0 else 'negative' if change is not None and change<0 else ''))
-    event=component(key=key,height='content',data={'headers':list(rows[0]),'rows':rendered,'sparkLabel':tr('Last 30 available observations; independent scale','30 dernières observations disponibles ; échelle indépendante'),'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_selected_change=lambda:None)
-    if event.selected in quotes:
-        open_security(event.selected);st.rerun()
+    def open_selected():
+        selected = st.session_state[key].get('selected')
+        if selected in quotes:
+            open_security(selected)
+
+    component(key=key,height='content',data={'headers':list(rows[0]),'rows':rendered,'sparkLabel':tr('Last 30 available observations; independent scale','30 dernières observations disponibles ; échelle indépendante'),'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_selected_change=open_selected)
     st.caption(tr('Select a row to open its security page. Moves compare with the previous observation; yields use basis points.','Sélectionnez une ligne pour ouvrir sa fiche. La variation compare les deux dernières observations ; les taux sont en points de base.'))
     return quotes
 
