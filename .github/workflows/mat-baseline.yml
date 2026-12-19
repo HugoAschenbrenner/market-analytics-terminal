@@ -55,6 +55,11 @@ jobs:
           check objects git fsck --full || :
           check tree bash -ec 'git diff --check; git diff --exit-code; git diff --cached --exit-code; git status --porcelain > "$RUNNER_TEMP/mat-status"; cat "$RUNNER_TEMP/mat-status"; test ! -s "$RUNNER_TEMP/mat-status"' || :
           exit "$failed"
+      - name: Check connected market feeds for the performance review
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 6
+        timeout-minutes: 2
+        continue-on-error: true
+        run: python -m tests.connected_market_smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:

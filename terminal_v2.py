@@ -36,8 +36,23 @@ def render():
     if state.ui.page in book_pages:
         from components.book_editor import book_selector
         from services.market_data import ensure_market
-        ensure_market(state)
-        book_selector(state)
+        from core.state import change_base_currency
+        from core.monitor_copy import tr
+        base = book_selector(state)
+        refresh = st.session_state.get('refresh_market', False)
+        if refresh or not state.market.curves:
+            status = st.empty()
+            if refresh:
+                status.info(tr('Refreshing market data… Displayed figures are from the previous snapshot.',
+                               'Actualisation en cours… Les chiffres affichés proviennent du relevé précédent.'))
+                ensure_market(state, refresh=True)
+                st.session_state.refresh_market = False
+            else:
+                status.info(tr('Loading market data…', 'Chargement des données de marché…'))
+                ensure_market(state)
+            status.empty()
+        if base != state.book.base_currency:
+            change_base_currency(state, base)
         from components.education import render_workspace_guide
         render_workspace_guide(state)
     try:

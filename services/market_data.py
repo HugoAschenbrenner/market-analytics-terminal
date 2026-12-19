@@ -69,13 +69,18 @@ def fetch_quote(symbol):
     payload=json.loads(read_url('https://query1.finance.yahoo.com/v8/finance/chart/'+quote(symbol,safe='')+'?range=5d&interval=1d'))
     result=payload['chart']['result'][0]
     prices=result['indicators']['quote'][0]['close']
+    if not prices or len(prices) != len(result['timestamp']):
+        raise ValueError('Mismatched price history')
+    observed = datetime.fromtimestamp(result['timestamp'][-1], timezone.utc)
+    if observed > datetime.now(timezone.utc) + timedelta(minutes=5):
+        raise ValueError('Future observation')
     latest=float(prices[-1])
     if not np.isfinite(latest) or latest<=0:
         raise ValueError('Invalid latest close')
     prior=prices[-2] if len(prices)>1 else None
     change=(latest/float(prior)-1) if prior is not None and np.isfinite(prior) and prior>0 else None
     return {'price':latest,'change':change,'source':'PUBLIC','provider':'Yahoo Finance',
-            'as_of':datetime.fromtimestamp(result['timestamp'][-1],timezone.utc).isoformat(),'basis':'daily_bar_last'}
+            'as_of':observed.isoformat(),'basis':'daily_bar_last'}
 
 def _fetch_public_context():
     def safe(kind,key):
@@ -108,10 +113,15 @@ class PublicContext:
             completed, snapshot = self.latest
             if completed is None or requested >= completed:
                 fresh = _fetch_public_context()
+                received = any(value is not None for value in fresh.values())
                 for key, value in fresh.items():
                     if value is None and snapshot.get(key) is not None:
                         fresh[key] = dict(snapshot[key], stale=True)
-                fresh['retrieved_at'] = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+                # An unsuccessful attempt advances backoff, not data freshness.
+                if received:
+                    fresh['retrieved_at'] = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+                else:
+                    fresh['retrieved_at'] = snapshot.get('retrieved_at', '—')
                 self.latest = (monotonic(), fresh)
                 snapshot = fresh
         return deepcopy(snapshot)

@@ -13,14 +13,10 @@ def render(state):
     id=st.query_params.get('security','NVDA')
     if id not in SECURITIES:
         st.info(tr('Unknown instrument. Use the global search.','Instrument inconnu. Utilisez la recherche globale.'));return
-    s=SECURITIES[id];service=get_market_service();result=service.quote(id);q=result.value
+    s=SECURITIES[id];service=get_market_service()
     st.subheader(f'{s.name} · {s.id}')
     st.caption(f'{asset_label(s.asset_class)} · {s.venue} · {s.currency} · {s.unit}')
-    if q:
-        with st.container(key='metrics-security'):
-            a,b,c,d=st.columns(4);a.metric(tr('Last level','Dernier niveau'),level(s,q.price));b.metric(tr('Change','Variation'),move(s,q));c.metric(tr('Absolute change','Variation absolue'),number(q.change,4 if s.unit=='fx' else 2,True)+(' pp' if s.unit=='yield' else ''));d.metric(tr('Previous observation','Observation précédente'),level(s,q.previous_close))
-    st.caption(security_session(s,q))
-    provenance(result,s)
+    summary = st.empty()
     from core.board import add_to_board,board_ids
     st.button(tr('Add to Board','Ajouter au Board') if id not in board_ids() else tr('Already on Board','Déjà dans le Board'),key='security_add_board',disabled=id in board_ids() or len(board_ids())>=30,on_click=add_to_board,args=(id,))
     from components.market_context import news_panel,events_panel,fundamentals_panel
@@ -28,6 +24,15 @@ def render(state):
     views=['summary','volatility','correlation','news','events']+(['fundamentals'] if s.asset_class in ('Equities','ETFs') else [])
     labels={'summary':tr('Overview','Vue générale'),'volatility':tr('Volatility','Volatilité'),'correlation':tr('Peers / correlation','Pairs / corrélation'),'news':tr('News','Actualités'),'events':tr('Events','Événements'),'fundamentals':tr('Fundamentals','Fondamentaux')}
     view=st.segmented_control(tr('Security context','Contexte de l’instrument'),views,default='summary',format_func=labels.get,key='security_view',required=True)
+    summary.caption(tr('Loading quote…', 'Chargement du cours…'))
+    result = service.quote(id)
+    q = result.value
+    with summary.container():
+        if q:
+            with st.container(key='metrics-security'):
+                a,b,c,d=st.columns(4);a.metric(tr('Last level','Dernier niveau'),level(s,q.price));b.metric(tr('Change','Variation'),move(s,q));c.metric(tr('Absolute change','Variation absolue'),number(q.change,4 if s.unit=='fx' else 2,True)+(' pp' if s.unit=='yield' else ''));d.metric(tr('Previous observation','Observation précédente'),level(s,q.previous_close))
+        st.caption(security_session(s,q))
+        provenance(result,s)
     if view=='summary':render_chart(s,service,state,q)
     elif view=='volatility':volatility(id)
     elif view=='correlation':correlations([id,*peers(s)],'security_corr')

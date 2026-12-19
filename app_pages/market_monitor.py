@@ -20,6 +20,11 @@ def render(state):
     if view=='correlation':correlations(['SPX','SX5E','NIKKEI','EURUSD','US10Y','GOLD','BTC'] if group=='Overview' else ids,'asset_corr_'+group)
     elif view=='news':news_panel(ids[:6],'asset_news',limit=6)
     elif view=='detail':
+        # A cross or ranking needs the complete selected universe.
+        if any(r.status == 'pending' for r in quotes.values()):
+            from services.market_monitor import get_market_service
+            with st.spinner(tr('Loading market details…', 'Chargement des détails…')):
+                quotes = get_market_service().quotes(ids)
         if group=='Rates':benchmark_curve(quotes)
         elif group=='FX':fx_crosses(quotes)
         else:

@@ -13,6 +13,10 @@ from services.market_monitor import get_market_service,observation_is_old
 
 def status_text(result,security):
     q=result.value
+    if result.status == 'pending':
+        if not q:
+            return tr('Loading…', 'Chargement…')
+        return tr('Refreshing · last observation', 'Actualisation · dernière observation') + f' · {q.observed_at:%Y-%m-%d %H:%M} UTC'
     if not q:return tr('Unavailable · no substitute price','Indisponible · aucun prix de substitution')
     status=tr('Last success · refresh failed','Dernier succès · actualisation échouée') if result.status=='stale' else tr('Old observation','Observation ancienne') if observation_is_old(security,q) else tr('Delayed / indicative','Différé / indicatif')
     if security.unit=='yield':
@@ -21,9 +25,12 @@ def status_text(result,security):
     return f'{status} · {q.observed_at:%Y-%m-%d %H:%M} UTC'
 
 
+@st.fragment
 def quote_table(ids,key):
     from components.global_header import open_security
-    service=get_market_service();quotes=service.quotes(ids)
+    if st.session_state.get(key, {}).get('selected') in ids:
+        st.rerun(scope='app')
+    quotes, sparks = get_market_service().preview(ids, sparklines=True)
     rows=[]
     for id,result in quotes.items():
         s=SECURITIES[id];q=result.value
@@ -35,15 +42,14 @@ def quote_table(ids,key):
     rendered=[]
     for (id,result),row in zip(quotes.items(),rows):
         change=result.value.change if result.value else None
-        history=service.raw_chart(id)
-        spark=history.value[0].close.tail(30).dropna().astype(float).tolist() if history.value else []
+        spark = sparks.get(id, [])
         rendered.append(dict(id=id,cells=list(row.values()),spark=spark,sign='positive' if change is not None and change>0 else 'negative' if change is not None and change<0 else ''))
     def open_selected():
         selected = st.session_state[key].get('selected')
         if selected in quotes:
             open_security(selected)
 
-    component(key=key,height='content',data={'headers':list(rows[0]),'rows':rendered,'sparkLabel':tr('Last 30 available observations; independent scale','30 dernières observations disponibles ; échelle indépendante'),'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_selected_change=open_selected)
+    component(key=key,height='content',data={'pending':any(r.status=='pending' for r in quotes.values()),'headers':list(rows[0]),'rows':rendered,'sparkLabel':tr('Last 30 available observations; independent scale','30 dernières observations disponibles ; échelle indépendante'),'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_selected_change=open_selected, on_progress_change=lambda: None)
     st.caption(tr('Select a row to open its security page. Moves compare with the previous observation; yields use basis points.','Sélectionnez une ligne pour ouvrir sa fiche. La variation compare les deux dernières observations ; les taux sont en points de base.'))
     return quotes
 

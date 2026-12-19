@@ -17,7 +17,7 @@ def _ticker_clicked():
 def render_ticker():
     if st.session_state.get('market_ticker', {}).get('clicked') in SECURITIES:
         st.rerun(scope='app')
-    data=get_market_service().quotes(TICKER_IDS)
+    data, _ = get_market_service().preview(TICKER_IDS)
     items=[]
     for id,result in data.items():
         s=SECURITIES[id];q=result.value
@@ -28,4 +28,4 @@ def render_ticker():
     st.caption(tr('Delayed / indicative · ticker refreshes every 5 min · pages refresh on interaction','Différé / indicatif · ticker actualisé toutes les 5 min · pages actualisées lors des interactions'))
     path=Path(__file__).with_name('monitor')
     comp=components.component('mat_market_ticker',html='<div class="ticker" aria-label="Market ticker"></div>',css=(path/'ticker.css').read_text(),js=(path/'ticker.mjs').read_text())
-    comp(key='market_ticker',height='content',data={'items':items,'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_clicked_change=_ticker_clicked)
+    comp(key='market_ticker',height='content',data={'pending':any(r.status=='pending' for r in data.values()),'items':items,'tokens':TOKENS[st.session_state.terminal.ui.theme]},on_clicked_change=_ticker_clicked, on_progress_change=lambda: None)

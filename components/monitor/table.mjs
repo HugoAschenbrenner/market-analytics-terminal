@@ -1,6 +1,19 @@
 export default function({data,parentElement,setTriggerValue}) {
  const root=parentElement.querySelector('.market-table');
  const t=data.tokens;
+ // Unchanged component data may not cause another render. Back off locally
+ // until the last read finishes, the view unmounts or the retry budget expires.
+ clearTimeout(root.progressTimer);
+ if(data.pending){
+  const check=()=>{
+   const step=Number(root.dataset.step||0);
+   if(!root.isConnected || step>=24)return;
+   root.dataset.step=String(step+1);
+   setTriggerValue('progress',step+1);
+   root.progressTimer=setTimeout(check,[400,700,1000][step]||1500);
+  };
+  root.progressTimer=setTimeout(check,220);
+ }else delete root.dataset.step;
  root.style.cssText=`--bg:${t.surface};--fg:${t.text_primary};--muted:${t.text_secondary};--line:${t.border};--up:${t.positive};--down:${t.negative};--accent:${t.accent};--hover:${t.surface_secondary}`;
  const table=document.createElement('table');const head=document.createElement('thead');const header=document.createElement('tr');
  for(const title of data.headers){const th=document.createElement('th');th.textContent=title;header.append(th)}head.append(header);table.append(head);
