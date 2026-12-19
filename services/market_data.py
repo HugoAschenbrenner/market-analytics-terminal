@@ -58,10 +58,10 @@ def synthetic_curve(currency):
 def fetch_curve(currency):
     start=(date.today()-timedelta(days=1100)).isoformat()
     if currency=='USD':
-        url=f'https://fred.stlouisfed.org/graph/graph.csv?id=DGS1,DGS2,DGS5,DGS10,DGS30&cosd={start}'
+        url=f'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1,DGS2,DGS5,DGS10,DGS30&cosd={start}'
         history=parse_fred_csv(read_url(url)); provider='Federal Reserve H.15 / FRED'; basis='constant_maturity'
     else:
-        url='https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_30Y?format=csvdata&startPeriod='+start
+        url='https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_30Y?format=csvdata&detail=dataonly&startPeriod='+start
         history=parse_ecb_csv(read_url(url)); provider='ECB AAA'; basis='zero_coupon'
     return {'history':history,'source':'PUBLIC','provider':provider,'as_of':history.index[-1].date().isoformat(),'basis':basis,'url':url}
 

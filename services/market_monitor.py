@@ -216,7 +216,7 @@ class MarketService:
         interval='5m' if intraday else '1d'
         def load():
             if security.unit=='yield':
-                url='https://fred.stlouisfed.org/graph/graph.csv?'+urlencode({'id':security.symbol,'cosd':(datetime.now(UTC)-timedelta(days=6*366)).date().isoformat()})
+                url='https://fred.stlouisfed.org/graph/fredgraph.csv?'+urlencode({'id':security.symbol,'cosd':(datetime.now(UTC)-timedelta(days=6*366)).date().isoformat()})
                 return parse_fred(request_text(url),security)
             params=urlencode({'range':'5d' if intraday else '5y','interval':interval,'events':'div,splits','includeAdjustedClose':'true'})
             url='https://query1.finance.yahoo.com/v8/finance/chart/'+quote(security.symbol,safe='')+'?'+params

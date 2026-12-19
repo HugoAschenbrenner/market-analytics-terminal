@@ -30,13 +30,32 @@ def check():
             continue
         verify(symbol, q.source, q.observed_at, q.price, result.status == 'fresh')
 
+    fetch_curve = market_data.fetch_curve
+
+    def trace_curve(code):
+        started = perf_counter()
+        try:
+            curve = fetch_curve(code)
+        except Exception as exc:
+            reason = getattr(exc, 'reason', exc)
+            print(f'Curve {code} | {type(reason).__name__} | HTTP {getattr(exc, "code", "n/a")} | '
+                  f'{perf_counter()-started:.2f}s')
+            raise
+        print(f'Curve {code} | {len(curve["history"])} complete rows | {perf_counter()-started:.2f}s')
+        return curve
+
     state = TerminalState(demo_book())
     for refresh in (False, True):
         start = perf_counter()
-        with patch.object(market_data, 'read_url', wraps=market_data.read_url) as reads:
+        with (
+            patch.object(market_data, 'read_url', wraps=market_data.read_url) as reads,
+            patch.object(market_data, 'fetch_curve', trace_curve),
+        ):
             market_data.ensure_market(state, refresh=refresh)
         if len({call.args[0] for call in reads.call_args_list}) != 8 or reads.call_count != 8:
             failures.append('book request count')
+        if state.market.revision != (2 if refresh else 1):
+            failures.append('book revision')
         marker = 'refresh' if refresh else 'initial'
         print(marker, 'reads', reads.call_count, 'revision', state.market.revision, f'{perf_counter()-start:.2f}s')
         for code in ('USD', 'EUR'):
