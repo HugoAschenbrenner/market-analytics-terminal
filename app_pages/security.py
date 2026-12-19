@@ -13,14 +13,10 @@ def render(state):
     id=st.query_params.get('security','NVDA')
     if id not in SECURITIES:
         st.info(tr('Unknown instrument. Use the global search.','Instrument inconnu. Utilisez la recherche globale.'));return
-    s=SECURITIES[id];service=get_market_service();result=service.quote(id);q=result.value
+    s=SECURITIES[id];service=get_market_service()
     st.subheader(f'{s.name} · {s.id}')
     st.caption(f'{asset_label(s.asset_class)} · {s.venue} · {s.currency} · {s.unit}')
-    if q:
-        with st.container(key='metrics-security'):
-            a,b,c,d=st.columns(4);a.metric(tr('Last level','Dernier niveau'),level(s,q.price));b.metric(tr('Change','Variation'),move(s,q));c.metric(tr('Absolute change','Variation absolue'),number(q.change,4 if s.unit=='fx' else 2,True)+(' pp' if s.unit=='yield' else ''));d.metric(tr('Previous observation','Observation précédente'),level(s,q.previous_close))
-    st.caption(security_session(s,q))
-    provenance(result,s)
+    summary = st.empty()
     from core.board import add_to_board,board_ids
     st.button(tr('Add to Board','Ajouter au Board') if id not in board_ids() else tr('Already on Board','Déjà dans le Board'),key='security_add_board',disabled=id in board_ids() or len(board_ids())>=30,on_click=add_to_board,args=(id,))
     from components.market_context import news_panel,events_panel,fundamentals_panel
@@ -28,7 +24,16 @@ def render(state):
     views=['summary','volatility','correlation','news','events']+(['fundamentals'] if s.asset_class in ('Equities','ETFs') else [])
     labels={'summary':tr('Overview','Vue générale'),'volatility':tr('Volatility','Volatilité'),'correlation':tr('Peers / correlation','Pairs / corrélation'),'news':tr('News','Actualités'),'events':tr('Events','Événements'),'fundamentals':tr('Fundamentals','Fondamentaux')}
     view=st.segmented_control(tr('Security context','Contexte de l’instrument'),views,default='summary',format_func=labels.get,key='security_view',required=True)
-    if view=='summary':render_chart(s,service,state)
+    summary.caption(tr('Loading quote…', 'Chargement du cours…'))
+    result = service.quote(id)
+    q = result.value
+    with summary.container():
+        if q:
+            with st.container(key='metrics-security'):
+                a,b,c,d=st.columns(4);a.metric(tr('Last level','Dernier niveau'),level(s,q.price));b.metric(tr('Change','Variation'),move(s,q));c.metric(tr('Absolute change','Variation absolue'),number(q.change,4 if s.unit=='fx' else 2,True)+(' pp' if s.unit=='yield' else ''));d.metric(tr('Previous observation','Observation précédente'),level(s,q.previous_close))
+        st.caption(security_session(s,q))
+        provenance(result,s)
+    if view=='summary':render_chart(s,service,state,q)
     elif view=='volatility':volatility(id)
     elif view=='correlation':correlations([id,*peers(s)],'security_corr')
     elif view=='news':news_panel([id]+(['Fed','ECB'] if s.asset_class in ('FX','Rates') else []),'security_news',limit=8)
@@ -37,8 +42,21 @@ def render(state):
     analytical_links(s,q)
 
 
-def render_chart(s,service,state):
-    id=s.id;q=service.quote(id).value
+@st.cache_data(scope='session', max_entries=6, show_spinner=False)
+def _price_chart(id, frame, mode, theme):
+    security = SECURITIES[id]
+    if mode in ('Candlestick','OHLC') and all(c in frame for c in ('open','high','low')):
+        from core.v2_theme import TOKENS
+        colors=TOKENS[theme]
+        cls=go.Candlestick if mode=='Candlestick' else go.Ohlc
+        fig=go.Figure(cls(x=frame.index,open=frame.open,high=frame.high,low=frame.low,close=frame.close,name=id,increasing_line_color=colors['positive'],decreasing_line_color=colors['negative']))
+    else:fig=go.Figure(go.Scatter(x=frame.index,y=frame.close,mode='lines',fill='tozeroy' if mode=='Area' else None,name=id))
+    fig.update_layout(xaxis_rangeslider_visible=False,yaxis_title='%' if security.unit=='yield' else 'points' if security.unit in ('index','vol_index') else security.unit if security.asset_class=='Commodities' else security.currency,showlegend=False)
+    chart(fig,key='security_price',height=330)
+
+
+def render_chart(s,service,state,q):
+    id=s.id
     control,chart_control=st.columns([3,1])
     period=control.segmented_control(tr('Horizon','Horizon'),('1D','5D','1M','6M','YTD','1Y','5Y'),default='1Y',key='security_period',required=True)
     modes=['Line','Area'] if s.unit=='yield' else ['Line','Area','Candlestick','OHLC']
@@ -48,14 +66,7 @@ def render_chart(s,service,state):
         st.info(tr('No verified history for this horizon.','Aucun historique vérifié sur cet horizon.'))
     else:
         frame=history.value.frame
-        if mode in ('Candlestick','OHLC') and all(c in frame for c in ('open','high','low')):
-            from core.v2_theme import TOKENS
-            colors=TOKENS[state.ui.theme]
-            cls=go.Candlestick if mode=='Candlestick' else go.Ohlc
-            fig=go.Figure(cls(x=frame.index,open=frame.open,high=frame.high,low=frame.low,close=frame.close,name=id,increasing_line_color=colors['positive'],decreasing_line_color=colors['negative']))
-        else:fig=go.Figure(go.Scatter(x=frame.index,y=frame.close,mode='lines',fill='tozeroy' if mode=='Area' else None,name=id))
-        fig.update_layout(xaxis_rangeslider_visible=False,yaxis_title='%' if s.unit=='yield' else 'points' if s.unit in ('index','vol_index') else s.unit if s.asset_class=='Commodities' else s.currency,showlegend=False)
-        chart(fig,key='security_price',height=330)
+        _price_chart(id, frame, mode, state.ui.theme)
         st.caption(tr('Unadjusted observed prices; UTC timestamps. Intraday views show the latest available session. Daily histories can reflect splits and futures rolls.','Prix observés non ajustés ; horodatage UTC. La vue intrajournalière montre la dernière séance disponible. Les historiques peuvent refléter splits et changements de contrat.'))
         if history.status=='stale':st.warning(tr('Chart uses the last successful history; refresh failed.','Le graphique utilise le dernier historique disponible ; actualisation échouée.'))
     if q and s.unit!='yield':

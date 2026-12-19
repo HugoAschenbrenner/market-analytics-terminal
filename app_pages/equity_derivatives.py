@@ -66,6 +66,18 @@ def render(state):
     if not result['rejected'].empty:
         st.warning(tr(f"{len(result['rejected'])} rows excluded; they are not treated as zero volatility.",f"{len(result['rejected'])} lignes exclues ; elles ne sont pas assimilées à une volatilité nulle."))
         table(result['rejected'],tr('Rejected rows','Lignes rejetées'))
+    _analysis(chain)
+    with st.expander(tr('Additional option tools', 'Outils options complémentaires')):
+        from components.global_header import navigate
+        st.button(tr('Open book options, strategies & Interactive Greeks', 'Ouvrir les options du portefeuille, stratégies et Greeks interactifs'),
+                  key='eqd_legacy_tools',on_click=navigate,args=('derivatives',))
+
+
+@st.fragment
+def _analysis(chain):
+    # Reprice the position and reset the prepared workbook together. Global
+    # navigation and the chain input form remain full-page interactions.
+    lab = get_lab()
     labels={'chain':tr('Smile & surface','Smile et surface'),'position':tr('Price & cash Greeks','Prix et cash Greeks'),
             'scenario':tr('Scenario P&L','P&L de scénario'),'hedge':tr('Delta hedge','Couverture delta'),'greeks':tr('Greeks maps','Cartes des Greeks')}
     view=st.segmented_control(tr('Analysis','Analyse'),list(labels),default=lab.view,required=True,format_func=labels.get,key='eqd_view',width='stretch')
@@ -86,10 +98,6 @@ def render(state):
             'Cash Delta = quantité × multiplicateur × Delta × spot. Cash Gamma = quantité × multiplicateur × Gamma × spot² ; P&L Gamma à 1 % = ½ × cash Gamma × 0,01². Vega par point de vol, Theta par jour calendaire, Rho par +1 point de taux (100 pb).'))
         from components.lab_report import render_lab_export
         render_lab_export()
-    with st.expander(tr('Additional option tools', 'Outils options complémentaires')):
-        from components.global_header import navigate
-        st.button(tr('Open book options, strategies & Interactive Greeks', 'Ouvrir les options du portefeuille, stratégies et Greeks interactifs'),
-                  key='eqd_legacy_tools',on_click=navigate,args=('derivatives',))
 
 
 def render_chain(lab,chain):

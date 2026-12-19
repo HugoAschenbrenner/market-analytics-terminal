@@ -1,7 +1,7 @@
 from components.education import explain
 import pandas as pd
 import streamlit as st
-from core.state import DEMO_BOOKS, demo_book, replace_book, change_base_currency
+from core.state import DEMO_BOOKS, demo_book, replace_book
 from core.i18n import t, error_message
 from core.models import ASSET_CLASSES, CURRENCIES
 
@@ -14,9 +14,8 @@ def book_selector(state):
             state.risk.results.clear()
             st.rerun()
         base = b.selectbox(t("base_currency"), CURRENCIES, index=CURRENCIES.index(state.book.base_currency), key="base_currency",label_visibility="collapsed")
-        if base != state.book.base_currency:
-            change_base_currency(state, base)
         c.caption(f'{t(state.book.source)} · {len(state.book.positions)} · {t("book."+state.book.name)}')
+    return base
 
 def book_editor(state):
     explain("book")

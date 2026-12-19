@@ -44,6 +44,17 @@ def render_sources(state):
 def render_workspace_guide(state):
     page='markets' if state.ui.page=='analytics' else state.ui.page
     st.caption(t('guide.'+page+'.intro'))
+    context = {**state.market.curves, **state.market.provenance}
+    stale = [name for name, item in context.items() if item.get('stale')]
+    synthetic = [name for name, item in context.items() if item['source'] == 'SYNTHETIC']
+    if stale or synthetic:
+        from core.monitor_copy import tr
+        notices = []
+        if stale:
+            notices.append(tr('Refresh failed · last observations', 'Échec de mise à jour · dernières observations') + ' — ' + ', '.join(stale))
+        if synthetic:
+            notices.append(tr('Synthetic inputs', 'Données synthétiques') + ' — ' + ', '.join(synthetic))
+        st.caption(' · '.join(notices))
     with st.expander(t('guide.open')):
         selected=st.selectbox(t('guide.topic'),['read','sources','changes','terms'],format_func=lambda x,lang=state.ui.language:t('guide.'+x,lang),key='guide_topic')
         if selected=='sources':render_sources(state)

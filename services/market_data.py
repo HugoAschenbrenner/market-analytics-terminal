@@ -1,5 +1,8 @@
 """Bounded public-data reads and explicit synthetic fallback. No credentials required."""
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from threading import Lock
+from time import monotonic
 from datetime import date, datetime, timezone, timedelta
 from io import StringIO
 import json
@@ -55,10 +58,10 @@ def synthetic_curve(currency):
 def fetch_curve(currency):
     start=(date.today()-timedelta(days=1100)).isoformat()
     if currency=='USD':
-        url=f'https://fred.stlouisfed.org/graph/graph.csv?id=DGS1,DGS2,DGS5,DGS10,DGS30&cosd={start}'
+        url=f'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1,DGS2,DGS5,DGS10,DGS30&cosd={start}'
         history=parse_fred_csv(read_url(url)); provider='Federal Reserve H.15 / FRED'; basis='constant_maturity'
     else:
-        url='https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_30Y?format=csvdata&startPeriod='+start
+        url='https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_1Y+SR_2Y+SR_5Y+SR_10Y+SR_30Y?format=csvdata&detail=dataonly&startPeriod='+start
         history=parse_ecb_csv(read_url(url)); provider='ECB AAA'; basis='zero_coupon'
     return {'history':history,'source':'PUBLIC','provider':provider,'as_of':history.index[-1].date().isoformat(),'basis':basis,'url':url}
 
@@ -66,34 +69,83 @@ def fetch_quote(symbol):
     payload=json.loads(read_url('https://query1.finance.yahoo.com/v8/finance/chart/'+quote(symbol,safe='')+'?range=5d&interval=1d'))
     result=payload['chart']['result'][0]
     prices=result['indicators']['quote'][0]['close']
+    if not prices or len(prices) != len(result['timestamp']):
+        raise ValueError('Mismatched price history')
+    observed = datetime.fromtimestamp(result['timestamp'][-1], timezone.utc)
+    if observed > datetime.now(timezone.utc) + timedelta(minutes=5):
+        raise ValueError('Future observation')
     latest=float(prices[-1])
     if not np.isfinite(latest) or latest<=0:
         raise ValueError('Invalid latest close')
     prior=prices[-2] if len(prices)>1 else None
     change=(latest/float(prior)-1) if prior is not None and np.isfinite(prior) and prior>0 else None
     return {'price':latest,'change':change,'source':'PUBLIC','provider':'Yahoo Finance',
-            'as_of':datetime.fromtimestamp(result['timestamp'][-1],timezone.utc).isoformat(),'basis':'daily_bar_last'}
+            'as_of':observed.isoformat(),'basis':'daily_bar_last'}
 
-@st.cache_data(ttl=900,show_spinner=False,max_entries=4)
-def load_public_context(refresh=0):
+def _fetch_public_context():
     def safe(kind,key):
         try:
             return fetch_curve(key) if kind=='curve' else fetch_quote(SYMBOLS[key])
-        except (OSError,ValueError,TypeError,KeyError,IndexError):
+        except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError):
             return None
     tasks=[('curve','USD'),('curve','EUR')]+[('quote',key) for key in SYMBOLS]
     with ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(lambda task:safe(*task),tasks))
     return dict(zip(tasks,results))
 
+
+class PublicContext:
+    """One public snapshot per process. Session inputs never enter this cache."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.latest = (None, {})
+
+    def read(self, refresh=False):
+        requested = monotonic()
+        # Publish each complete snapshot together with its completion time.
+        # New sessions can still use a valid copy while someone refreshes.
+        completed, snapshot = self.latest
+        if not refresh and completed is not None and requested - completed < 900:
+            return deepcopy(snapshot)
+
+        with self.lock:
+            completed, snapshot = self.latest
+            if completed is None or requested >= completed:
+                fresh = _fetch_public_context()
+                received = any(value is not None for value in fresh.values())
+                for key, value in fresh.items():
+                    if value is None and snapshot.get(key) is not None:
+                        fresh[key] = dict(snapshot[key], stale=True)
+                # An unsuccessful attempt advances backoff, not data freshness.
+                if received:
+                    fresh['retrieved_at'] = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+                else:
+                    fresh['retrieved_at'] = snapshot.get('retrieved_at', '—')
+                self.latest = (monotonic(), fresh)
+                snapshot = fresh
+        return deepcopy(snapshot)
+
+
+@st.cache_resource(show_spinner=False)
+def _public_context():
+    return PublicContext()
+
+
+def load_public_context(refresh=False):
+    return _public_context().read(refresh)
+
+
 def ensure_market(state,refresh=False):
     if state.market.curves and not refresh:
         return
-    public=load_public_context(state.market.revision+int(refresh))
+    public=load_public_context(refresh=refresh)
     for currency in ('USD','EUR'):
         result=public.get(('curve',currency))
         if result is None:
             result=state.market.curves.get(currency)
+            if result and result['source'] == 'PUBLIC':
+                result = dict(result, stale=True)
         if result is None:
             history=synthetic_curve(currency)
             result={'history':history,'source':'SYNTHETIC','provider':'demo','as_of':history.index[-1].date().isoformat(),'basis':'constant_maturity' if currency=='USD' else 'zero_coupon'}
@@ -104,12 +156,14 @@ def ensure_market(state,refresh=False):
         observation=previous if previous.get('source')=='USER INPUT' else public.get(('quote',ticker))
         if observation is None:
             observation=state.market.provenance.get(ticker,{'price':value,'change':None,'source':'SYNTHETIC','provider':'demo','as_of':'2026-09-09','basis':'daily_bar_last'})
+            if observation['source'] == 'PUBLIC':
+                observation = dict(observation, stale=True)
         state.market.provenance[ticker]=observation
         state.market.spots[ticker]=observation['price']
     state.market.fx.update(EUR=state.market.spots['EURUSD'],GBP=state.market.spots['GBPUSD'],JPY=1/state.market.spots['USDJPY'])
     sources={item['source'] for item in [*state.market.curves.values(),*state.market.provenance.values()]}
     state.market.source=next(iter(sources)) if len(sources)==1 else 'MIXED'
-    state.market.as_of=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    state.market.as_of = public.get('retrieved_at', state.market.as_of)
     state.market.revision+=1
     state.risk.results.clear()
 

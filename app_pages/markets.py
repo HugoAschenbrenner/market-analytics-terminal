@@ -9,12 +9,15 @@ from components.kpi_card import kpis
 from components.formula_panel import formula_panel,view_data
 from components.chart_card import curve_chart
 from components.data_status import data_status,market_strip
-from services.market_data import ensure_market,curve_overlay
+from services.market_data import curve_overlay
 from services.analytics import marked_positions
 
+def _request_refresh():
+    st.session_state.refresh_market = True
+
+
 def render(state):
-    if st.button(t('refresh')):
-        ensure_market(state,refresh=True); st.rerun()
+    st.button(t('refresh'), on_click=_request_refresh)
     tabs=st.tabs([t('rates'),t('fx'),t('equity_vol')],key='markets_tabs',on_change='rerun')
     if tabs[0].open:
         with tabs[0]:

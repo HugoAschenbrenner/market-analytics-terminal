@@ -27,8 +27,7 @@ def navigate(page):
 
 def open_security(id):
     if id not in SECURITIES:return
-    st.query_params['security']=id
-    navigate('security')
+    st.query_params.update(security=id, page='security')
 
 def _search():
     selected=st.session_state.get('security_search')
@@ -51,6 +50,13 @@ def page_label(page):
     if page=='welcome':return tr('Start here','Découvrir')
     return t('nav.'+page)
 
+def _preferences_changed():
+    ui = st.session_state.terminal.ui
+    ui.language = st.session_state.global_language
+    ui.theme = st.session_state.global_theme
+    st.query_params.update(lang=ui.language, theme=ui.theme)
+
+
 def global_header(state):
     state.ui.page=page_from_query()
     apply_theme(state.ui.theme)
@@ -60,12 +66,16 @@ def global_header(state):
         search.selectbox(tr('Find a security','Chercher un instrument'),[s.id for s in DIRECTORY],index=None,
             format_func=lambda id:f'{id} · {SECURITIES[id].name}',placeholder=tr('Search name or ticker…','Nom ou symbole…'),
             key='security_search',on_change=_search,label_visibility='collapsed')
-        lang=language.selectbox(t('language'),['en','fr'],index=['en','fr'].index(state.ui.language),format_func=str.upper,key='global_language',label_visibility='collapsed')
-        mode=theme.selectbox(t('theme'),['dark','light'],index=['dark','light'].index(state.ui.theme),format_func=lambda x,lang=state.ui.language:t(x,lang),key='global_theme',label_visibility='collapsed')
-        if (lang,mode)!=(state.ui.language,state.ui.theme):
-            state.ui.language,state.ui.theme=lang,mode
-            st.query_params['lang'],st.query_params['theme']=lang,mode
-            st.rerun()
+        language.selectbox(
+            t('language'), ['en', 'fr'], index=['en', 'fr'].index(state.ui.language),
+            format_func=str.upper, key='global_language', label_visibility='collapsed',
+            on_change=_preferences_changed,
+        )
+        theme.selectbox(
+            t('theme'), ['dark', 'light'], index=['dark', 'light'].index(state.ui.theme),
+            format_func=lambda mode, lang=state.ui.language: t(mode, lang),
+            key='global_theme', label_visibility='collapsed', on_change=_preferences_changed,
+        )
     st.session_state['desk_section']=family_for(state.ui.page)
     family_labels={'markets':tr('Markets','Marchés'),'derivatives':tr('Derivatives','Dérivés'),'analytics':tr('Analytics','Analyses'),'portfolio':tr('Portfolio / Risk','Portefeuille / Risque'),'world':tr('World','Monde'),'news':tr('News','Actualités'),'board':'Board'}
     st.segmented_control(tr('Explore','Explorer'),tuple(FAMILIES),format_func=family_labels.get,key='desk_section',on_change=_family_changed,required=True,label_visibility='collapsed')

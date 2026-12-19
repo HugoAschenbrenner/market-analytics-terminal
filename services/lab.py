@@ -46,14 +46,19 @@ def chain_analysis(data: pd.DataFrame,as_of: date,mode: str) -> dict:
     return analyze_option_chain(data,as_of,mode)
 
 
-def option_outputs(lab: LabState) -> dict:
+def option_summary(lab: LabState) -> dict:
     chain=chain_analysis(lab.chain,lab.as_of,lab.mode)
     if chain['chain'].empty:
         raise ValueError('The option chain contains no valid rows.')
     maturity=lab.selected_maturity if lab.selected_maturity in chain['chain'].maturity.values else chain['chain'].maturity.iloc[0]
     slice_=chain['chain'].query('maturity == @maturity')
-    return dict(chain=chain,smile=smile_metrics(slice_),term=term_structure(chain['chain']),
-        maturity=maturity,position=position_analytics(lab.position),scenario=option_scenario(lab.position,lab.scenario),
+    return dict(chain=chain,smile=smile_metrics(slice_),maturity=maturity,
+        position=position_analytics(lab.position),scenario=option_scenario(lab.position,lab.scenario))
+
+
+def option_outputs(lab: LabState) -> dict:
+    summary = option_summary(lab)
+    return dict(**summary, term=term_structure(summary['chain']['chain']),
         matrix=scenario_matrix(lab.position,lab.matrix_spots,lab.matrix_vol_points),hedge=delta_hedge(lab.position,lab.hedge_scenario))
 
 

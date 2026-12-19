@@ -1,7 +1,7 @@
 """Synthesis of the same laboratory inputs, explicitly separate from book totals."""
 import streamlit as st
 from components.lab_common import tr,metrics,metric_value
-from services.lab import get_lab,option_outputs,curve_outputs
+from services.lab import get_lab,option_summary,curve_outputs
 
 
 def render_lab_dashboard():
@@ -10,7 +10,7 @@ def render_lab_dashboard():
     st.caption(tr('These independent examples are not added to portfolio NAV or stress totals. Change their inputs in Equity Derivatives and Curves; this panel recomputes from the same session inputs.',
         'Ces exemples indépendants ne sont pas ajoutés à la VL ni aux stress du portefeuille. Modifiez leurs paramètres dans Equity Derivatives et Courbes ; cette synthèse recalcule depuis les mêmes saisies de session.'))
     try:
-        data=option_outputs(lab);smile=data['smile'];position=data['position'];scenario=data['scenario']
+        data=option_summary(lab);smile=data['smile'];position=data['position'];scenario=data['scenario']
         metrics([('ATM IV',metric_value(smile['atm_iv'],True)),(tr('Downside skew · vol pt','Skew baissier · pt vol'),metric_value(None if smile['downside_skew'] is None else smile['downside_skew']*100)),
             ('Vega / vol pt · '+lab.currency,metric_value(position['vega_1vol_point'])),(tr('Option scenario P&L','P&L scénario option'),metric_value(scenario['full']))])
         st.caption(f"{lab.source} · chain {lab.as_of} · {data['maturity']} · "+tr('Position','Position')+f': {lab.position_source} · {lab.currency}')
