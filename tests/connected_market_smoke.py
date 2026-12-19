@@ -31,9 +31,11 @@ def check():
     def verify(resource, source, stamp, price, good, phase='monitor'):
         valid = good and isfinite(price) and now - timedelta(days=7) <= stamp <= now + timedelta(minutes=5)
         key = f'{phase} {resource}'
-        if phase == 'initial':
+        # Demo and stale dates cannot set a lower bound for a recovered feed.
+        # An invalid first read still fails the gate independently.
+        if phase == 'initial' and valid:
             previous[resource] = stamp
-        elif phase == 'refresh':
+        elif phase == 'refresh' and resource in previous:
             valid = valid and stamp >= previous[resource]
         print(f'{key} | {source} | {stamp.isoformat()} | {price:g} | {"OK" if valid else "FAIL"}')
         if not valid:
